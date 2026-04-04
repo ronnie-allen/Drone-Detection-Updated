@@ -1,5 +1,5 @@
-import { useState, useCallback } from 'react'
-import { Upload, Brain, Zap } from 'lucide-react'
+import { useState, useCallback, useEffect } from 'react'
+import { Upload, Brain, Zap, Loader2 } from 'lucide-react'
 import { UploadZone } from '../components/UploadZone'
 import { ProgressBar } from '../components/ProgressBar'
 import { useVideoUpload } from '../hooks/useVideoUpload'
@@ -16,9 +16,16 @@ const FEATURES = [
 export function UploadPage() {
   const navigate = useNavigate()
   const { setLastResult } = useAppContext()
-  const { state, error, result, jobId, upload, reset } = useVideoUpload()
-  const { progress } = useWebSocket(jobId)
+  const { state, error, result, jobId, uploadProgress, upload, reset } = useVideoUpload()
+  const { progress } = useWebSocket(state === 'uploading' ? jobId : null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+
+  useEffect(() => {
+    if (state === 'done' && jobId) {
+      const timer = setTimeout(() => navigate(`/results/${jobId}`), 500)
+      return () => clearTimeout(timer)
+    }
+  }, [state, jobId, navigate])
 
   const handleFileSelect = useCallback((file: File) => {
     setSelectedFile(file)
@@ -32,17 +39,18 @@ export function UploadPage() {
       const data = await upload(selectedFile)
       if (data) {
         setLastResult(data)
-        setTimeout(() => navigate(`/results/${data.job_id}`), 500)
       }
     } catch {
       // error handled in hook
     }
-  }, [selectedFile, upload, navigate, setLastResult])
+  }, [selectedFile, upload, setLastResult])
 
   const handleReset = useCallback(() => {
     reset()
     setSelectedFile(null)
   }, [reset])
+
+  const isProcessing = state === 'uploading'
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -53,21 +61,28 @@ export function UploadPage() {
         </div>
 
         <form onSubmit={handleSubmit}>
-          <UploadZone onFileSelect={handleFileSelect} disabled={state === 'uploading' || state === 'processing'} />
+          <UploadZone onFileSelect={handleFileSelect} disabled={isProcessing} />
 
           {selectedFile && (
             <button
               type="submit"
-              disabled={state === 'uploading' || state === 'processing'}
+              disabled={isProcessing}
               className="w-full mt-6 py-4 bg-gradient-to-r from-accent-primary to-accent-secondary text-bg-primary font-semibold rounded-lg flex items-center justify-center gap-2 hover:shadow-lg hover:shadow-accent-primary/30 hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <span>Process Video</span>
+              {isProcessing ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Processing...</span>
+                </>
+              ) : (
+                <span>Process Video</span>
+              )}
             </button>
           )}
         </form>
 
-        {(state === 'uploading' || state === 'processing') && (
-          <ProgressBar progress={progress} uploadProgress={state === 'uploading' ? 20 : 40} />
+        {isProcessing && (
+          <ProgressBar progress={progress} uploadProgress={uploadProgress} />
         )}
 
         {state === 'error' && error && (

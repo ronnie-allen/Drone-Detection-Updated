@@ -1,5 +1,5 @@
 import { Upload, FileVideo, X } from 'lucide-react'
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 
 interface UploadZoneProps {
   onFileSelect: (file: File) => void
@@ -13,6 +13,7 @@ export function UploadZone({ onFileSelect, disabled }: UploadZoneProps) {
   const [dragOver, setDragOver] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const validateFile = useCallback((file: File): boolean => {
     const ext = file.name.split('.').pop()?.toLowerCase()
@@ -30,6 +31,10 @@ export function UploadZone({ onFileSelect, disabled }: UploadZoneProps) {
 
   const handleFile = useCallback((file: File) => {
     if (!validateFile(file)) return
+    if (e?.dataTransfer?.files.length > 1) {
+      setErrorMsg('Only one file at a time.')
+      return
+    }
     setSelectedFile(file)
     onFileSelect(file)
   }, [validateFile, onFileSelect])
@@ -52,6 +57,7 @@ export function UploadZone({ onFileSelect, disabled }: UploadZoneProps) {
   }, [])
 
   const formatSize = (bytes: number) => {
+    if (bytes === 0) return '0 Bytes'
     const k = 1024
     const sizes = ['Bytes', 'KB', 'MB', 'GB']
     const i = Math.floor(Math.log(bytes) / Math.log(k))
@@ -65,19 +71,19 @@ export function UploadZone({ onFileSelect, disabled }: UploadZoneProps) {
           onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
           onDragLeave={() => setDragOver(false)}
           onDrop={handleDrop}
-          onClick={() => !disabled && document.getElementById('fileInput')?.click()}
+          onClick={() => !disabled && inputRef.current?.click()}
           className={`
-            border-2 border-dashed rounded-xl p-12 text-center cursor-pointer
+            border-2 border-dashed rounded-xl p-12 text-center
             transition-all duration-300
             ${dragOver
               ? 'border-accent-primary bg-accent-primary/10 scale-[1.02]'
               : 'border-gray-700 bg-bg-secondary hover:border-accent-primary hover:bg-accent-primary/5'
             }
-            ${disabled ? 'opacity-50 cursor-not-allowed' : ''}
+            ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
           `}
         >
           <input
-            id="fileInput"
+            ref={inputRef}
             type="file"
             accept=".mp4,.avi,.mov"
             onChange={handleInputChange}

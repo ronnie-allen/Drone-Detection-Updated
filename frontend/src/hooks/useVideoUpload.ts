@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { ProcessResponse, UploadState } from '../types'
 
 const API_BASE = import.meta.env.VITE_API_URL || ''
@@ -8,48 +8,78 @@ export function useVideoUpload() {
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<ProcessResponse | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
+  const [uploadProgress, setUploadProgress] = useState(0)
+  const isMountedRef = useRef(true)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => { isMountedRef.current = false }
+  }, [])
 
   const upload = useCallback(async (file: File) => {
     setState('uploading')
     setError(null)
     setResult(null)
+    setUploadProgress(0)
 
+    const xhr = new XMLHttpRequest()
     const formData = new FormData()
     formData.append('video', file)
 
-    try {
-      const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 30 * 60 * 1000)
-
-      const response = await fetch(`${API_BASE}/api/upload`, {
-        method: 'POST',
-        body: formData,
-        signal: controller.signal,
+    return new Promise<ProcessResponse>((resolve, reject) => {
+      xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable && isMountedRef.current) {
+          setUploadProgress(Math.round((e.loaded / e.total) * 100))
+        }
       })
 
-      clearTimeout(timeoutId)
+      xhr.addEventListener('load', () => {
+        if (!isMountedRef.current) return
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const data: ProcessResponse = JSON.parse(xhr.responseText)
+            setJobId(data.job_id)
+            setResult(data)
+            setState('done')
+            resolve(data)
+          } catch {
+            setError('Invalid server response')
+            setState('error')
+            reject(new Error('Invalid server response'))
+          }
+        } else {
+          try {
+            const errData = JSON.parse(xhr.responseText)
+            const message = errData.detail || `HTTP ${xhr.status}`
+            setError(message)
+            setState('error')
+            reject(new Error(message))
+          } catch {
+            setError(`HTTP ${xhr.status}`)
+            setState('error')
+            reject(new Error(`HTTP ${xhr.status}`))
+          }
+        }
+      })
 
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({ error: 'Upload failed' }))
-        throw new Error(errData.error || `HTTP ${response.status}`)
-      }
+      xhr.addEventListener('error', () => {
+        if (!isMountedRef.current) return
+        setError('Network error. Check if the server is running.')
+        setState('error')
+        reject(new Error('Network error'))
+      })
 
-      const data: ProcessResponse = await response.json()
-      setJobId(data.job_id)
-      setResult(data)
-      setState('done')
-      return data
-    } catch (err: unknown) {
-      const message = err instanceof Error
-        ? err.name === 'AbortError'
-          ? 'Processing timeout. Try a shorter video.'
-          : err.message
-        : 'Unknown error occurred'
+      xhr.addEventListener('timeout', () => {
+        if (!isMountedRef.current) return
+        setError('Processing timeout. Try a shorter video.')
+        setState('error')
+        reject(new Error('Processing timeout'))
+      })
 
-      setError(message)
-      setState('error')
-      throw err
-    }
+      xhr.open('POST', `${API_BASE}/api/upload`)
+      xhr.timeout = 30 * 60 * 1000
+      xhr.send(formData)
+    })
   }, [])
 
   const reset = useCallback(() => {
@@ -57,7 +87,8 @@ export function useVideoUpload() {
     setError(null)
     setResult(null)
     setJobId(null)
+    setUploadProgress(0)
   }, [])
 
-  return { state, error, result, jobId, upload, reset }
+  return { state, error, result, jobId, uploadProgress, upload, reset }
 }

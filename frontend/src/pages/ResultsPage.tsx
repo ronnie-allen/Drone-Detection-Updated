@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useCallback } from 'react'
 import { Header } from '../components/Header'
 import { VideoPlayer } from '../components/VideoPlayer'
 import { StatsDashboard } from '../components/StatsDashboard'
@@ -13,19 +13,47 @@ export function ResultsPage() {
   const navigate = useNavigate()
   const { lastResult } = useAppContext()
   const [result, setResult] = useState<ProcessResponse | null>(null)
+  const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
+  const loadResult = useCallback(() => {
     if (lastResult && lastResult.job_id === jobId) {
       setResult(lastResult)
+      setLoading(false)
     } else {
       const stored = localStorage.getItem(`result_${jobId}`)
       if (stored) {
-        setResult(JSON.parse(stored))
+        try {
+          setResult(JSON.parse(stored))
+        } catch {
+          localStorage.removeItem(`result_${jobId}`)
+          navigate('/')
+          return
+        }
       } else {
         navigate('/')
+        return
       }
+      setLoading(false)
     }
   }, [jobId, lastResult, navigate])
+
+  useEffect(() => {
+    loadResult()
+  }, [loadResult])
+
+  useEffect(() => {
+    if (result) {
+      localStorage.setItem(`result_${result.job_id}`, JSON.stringify(result))
+    }
+  }, [result])
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-bg-primary text-white flex items-center justify-center">
+        <div className="w-12 h-12 border-2 border-gray-700 border-t-accent-primary rounded-full animate-spin" />
+      </div>
+    )
+  }
 
   if (!result) {
     return (
@@ -39,12 +67,6 @@ export function ResultsPage() {
       </div>
     )
   }
-
-  useEffect(() => {
-    if (result) {
-      localStorage.setItem(`result_${result.job_id}`, JSON.stringify(result))
-    }
-  }, [result])
 
   return (
     <div className="min-h-screen bg-bg-primary text-white">

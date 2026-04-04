@@ -15,7 +15,7 @@ interface ProgressBarProps {
 
 export function ProgressBar({ progress, uploadProgress }: ProgressBarProps) {
   const currentStep = progress?.step || 'upload'
-  const pct = progress?.progress || uploadProgress
+  const pct = progress?.progress ?? uploadProgress
   const message = progress?.message || 'Preparing...'
   const stepIndex = STEPS.findIndex((s) => s.id === currentStep)
 
