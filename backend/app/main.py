@@ -1,5 +1,6 @@
 import logging
 import asyncio
+import time
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -22,6 +23,19 @@ logger = logging.getLogger(__name__)
 limiter = Limiter(key_func=get_remote_address, default_limits=[settings.RATE_LIMIT])
 
 
+def cleanup_old_files(directory: Path, hours: int):
+    now = time.time()
+    cutoff = now - (hours * 3600)
+    if directory.exists():
+        for entry in directory.iterdir():
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                try:
+                    entry.unlink()
+                    logger.info(f"Cleaned up old file: {entry}")
+                except Exception as e:
+                    logger.warning(f"Failed to cleanup {entry}: {e}")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Drone Detection System")
@@ -29,27 +43,14 @@ async def lifespan(app: FastAPI):
     logger.info(f"Upload dir: {settings.UPLOAD_DIR}")
     logger.info(f"Output dir: {settings.OUTPUT_DIR}")
 
+    cleanup_old_files(settings.UPLOAD_DIR, settings.CLEANUP_HOURS)
+    cleanup_old_files(settings.OUTPUT_DIR, settings.CLEANUP_HOURS)
+
     yield
 
     logger.info("Shutting down...")
     manager.active_connections.clear()
     manager._queues.clear()
-
-    async def cleanup_old_files(directory: Path, hours: int):
-        import time
-        now = time.time()
-        cutoff = now - (hours * 3600)
-        if directory.exists():
-            for f in directory.iterdir():
-                if f.is_file() and f.stat().st_mtime < cutoff:
-                    try:
-                        f.unlink()
-                        logger.info(f"Cleaned up old file: {f}")
-                    except Exception as e:
-                        logger.warning(f"Failed to cleanup {f}: {e}")
-
-    await cleanup_old_files(settings.UPLOAD_DIR, settings.CLEANUP_HOURS)
-    await cleanup_old_files(settings.OUTPUT_DIR, settings.CLEANUP_HOURS)
 
 
 app = FastAPI(

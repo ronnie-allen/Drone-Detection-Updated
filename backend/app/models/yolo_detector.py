@@ -1,13 +1,8 @@
 """
 YOLOv10 Detector Module
 Handles object detection for airborne threats using trained YOLOv10 model
-Fixes applied:
-  #1  - Relative model path (no hardcoded Windows path)
-  #3  - Auto-detect class names from loaded model
-  #4  - Force webm codec for browser compatibility
-  #9  - Remove cv2.destroyAllWindows() on headless
-  #21 - Remove duplicate comment
 """
+import asyncio
 import torch
 import numpy as np
 from ultralytics import YOLO
@@ -16,9 +11,10 @@ from pathlib import Path
 
 
 class YOLODetector:
-    def __init__(self, model_path="checkpoints/best.pt", conf_threshold=0.25):
+    def __init__(self, model_path="checkpoints/best.pt", conf_threshold=0.25, input_size=640):
         self.model_path = Path(model_path)
         self.conf_threshold = conf_threshold
+        self.input_size = input_size
         self.model = None
         self.class_names = []
 
@@ -96,7 +92,7 @@ class YOLODetector:
         detections = []
         try:
             h_orig, w_orig = frame.shape[:2]
-            target_size = 640
+            target_size = self.input_size
 
             img = cv2.resize(frame, (target_size, target_size))
             input_tensor = torch.from_numpy(img).permute(2, 0, 1).unsqueeze(0).float() / 255.0
@@ -185,7 +181,7 @@ class YOLODetector:
         print(f"Completed detection on {frame_count} frames")
         return all_detections, frame_count
 
-    def detect_and_annotate_video(self, input_path, output_path, classifier, video_processor, job_id=None, ws_manager=None):
+    def detect_and_annotate_video(self, input_path, output_path, classifier, video_processor, job_id=None, ws_manager=None, main_loop=None):
         """
         Single-pass detection + annotation with WebSocket progress updates.
         Fix #4: Force webm codec for browser compatibility.
@@ -227,93 +223,85 @@ class YOLODetector:
         all_confidences = []
         all_threat_probs = []
 
-        if ws_manager and job_id:
-            import asyncio
-            asyncio.get_event_loop().run_until_complete(
+        if ws_manager and job_id and main_loop:
+            asyncio.run_coroutine_threadsafe(
                 ws_manager.send_progress(job_id, {
                     "job_id": job_id, "step": "detecting",
                     "progress": 10, "message": "Starting detection...",
                     "total_frames": total_frames
-                })
+                }),
+                main_loop
             )
 
         print(f"Processing {total_frames} frames (single-pass)...")
 
-        while cap.isOpened():
-            ret, frame = cap.read()
-            if not ret:
-                break
+        try:
+            while cap.isOpened():
+                ret, frame = cap.read()
+                if not ret:
+                    break
 
-            detections = self.detect_frame(frame)
-            threat_status, threat_prob = classifier.get_simple_heuristic_classification(detections, frame_idx)
+                detections = self.detect_frame(frame)
+                threat_status, threat_prob = classifier.get_simple_heuristic_classification(detections, frame_idx)
 
-            annotated = video_processor.annotate_frame(frame, detections, threat_status, threat_prob)
+                annotated = video_processor.annotate_frame(frame, detections, threat_status, threat_prob)
 
-            if annotated is None:
-                annotated = frame.copy()
+                if annotated is None:
+                    annotated = frame.copy()
 
-            if annotated.dtype != np.uint8:
-                annotated = annotated.astype(np.uint8)
+                if annotated.dtype != np.uint8:
+                    annotated = annotated.astype(np.uint8)
 
-            if len(annotated.shape) != 3 or annotated.shape[2] != 3:
-                annotated = frame.copy()
+                if len(annotated.shape) != 3 or annotated.shape[2] != 3:
+                    annotated = frame.copy()
 
-            frame_h, frame_w = annotated.shape[:2]
-            if frame_h != height or frame_w != width:
-                annotated = cv2.resize(annotated, (width, height))
+                frame_h, frame_w = annotated.shape[:2]
+                if frame_h != height or frame_w != width:
+                    annotated = cv2.resize(annotated, (width, height))
 
-            out.write(annotated)
+                out.write(annotated)
 
-            stats['total_detections'] += len(detections)
-            for det in detections:
-                class_name = det['class_name']
-                if class_name in stats['categories']:
-                    stats['categories'][class_name] += 1
-                else:
-                    stats['categories'][class_name] = 1
-
-            if threat_status == "Threat":
-                stats['threat_frames'] += 1
-            else:
-                stats['non_threat_frames'] += 1
-
-            for det in detections:
-                all_confidences.append(det['confidence'])
-
-            all_threat_probs.append(threat_prob)
-            frame_idx += 1
-
-            if frame_idx % 30 == 0 and ws_manager and job_id:
-                pct = int(frame_idx * 80 / max(total_frames, 1)) + 10
-                import asyncio
-                try:
-                    loop = asyncio.get_event_loop()
-                    if loop.is_running():
-                        asyncio.ensure_future(ws_manager.send_progress(job_id, {
-                            "job_id": job_id, "step": "detecting",
-                            "progress": pct, "message": f"Frame {frame_idx}/{total_frames}",
-                            "frame_count": frame_idx, "total_frames": total_frames
-                        }))
+                stats['total_detections'] += len(detections)
+                for det in detections:
+                    class_name = det['class_name']
+                    if class_name in stats['categories']:
+                        stats['categories'][class_name] += 1
                     else:
-                        loop.run_until_complete(ws_manager.send_progress(job_id, {
+                        stats['categories'][class_name] = 1
+
+                if threat_status == "Threat":
+                    stats['threat_frames'] += 1
+                else:
+                    stats['non_threat_frames'] += 1
+
+                for det in detections:
+                    all_confidences.append(det['confidence'])
+
+                all_threat_probs.append(threat_prob)
+                frame_idx += 1
+
+                if frame_idx % 30 == 0 and ws_manager and job_id and main_loop:
+                    pct = int(frame_idx * 80 / max(total_frames, 1)) + 10
+                    asyncio.run_coroutine_threadsafe(
+                        ws_manager.send_progress(job_id, {
                             "job_id": job_id, "step": "detecting",
                             "progress": pct, "message": f"Frame {frame_idx}/{total_frames}",
                             "frame_count": frame_idx, "total_frames": total_frames
-                        }))
-                except Exception:
-                    pass
+                        }),
+                        main_loop
+                    )
 
-            if frame_idx % 30 == 0:
-                print(f"Processed {frame_idx}/{total_frames} frames ({frame_idx * 100 // max(total_frames, 1)}%)")
+                if frame_idx % 30 == 0:
+                    print(f"Processed {frame_idx}/{total_frames} frames ({frame_idx * 100 // max(total_frames, 1)}%)")
+        finally:
+            cap.release()
+            out.release()
 
         stats['total_frames'] = frame_idx
         if all_confidences:
             stats['avg_confidence'] = float(np.mean(all_confidences))
         if all_threat_probs:
             stats['avg_threat_prob'] = float(np.mean(all_threat_probs))
-
-        cap.release()
-        out.release()
 
         if not Path(output_path).exists():
             raise RuntimeError(f"Output video was not created at {output_path}")

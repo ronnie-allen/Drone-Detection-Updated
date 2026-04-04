@@ -1,11 +1,11 @@
 import uuid
-import time
 import logging
 import asyncio
+import re
+import unicodedata
 from pathlib import Path
 from fastapi import APIRouter, UploadFile, File, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
-from werkzeug.utils import secure_filename
 
 from app.config import settings
 from app.models.yolo_detector import YOLODetector
@@ -21,6 +21,12 @@ router = APIRouter(prefix="/api", tags=["detection"])
 yolo_detector = None
 tcn_classifier = None
 video_processor = VideoProcessor()
+
+
+def secure_filename_local(filename: str) -> str:
+    filename = unicodedata.normalize('NFKD', filename).encode('ascii', 'ignore').decode('ascii')
+    filename = re.sub(r'[^\w.\-]', '_', filename)
+    return filename.strip('._')[:255]
 
 
 def get_yolo_detector() -> YOLODetector:
@@ -54,7 +60,7 @@ def validate_video_magic(file_bytes: bytes) -> bool:
         return True
     if file_bytes[:4] == b'\x00\x00\x00\x14' and b'ftyp' in file_bytes[:12]:
         return True
-    return True
+    return False
 
 
 @router.websocket("/ws/progress/{job_id}")
@@ -74,13 +80,10 @@ async def upload_video(video: UploadFile = File(...)):
     if not video.filename or not allowed_file(video.filename):
         raise HTTPException(status_code=400, detail=f"Invalid file format. Allowed: {', '.join(settings.ALLOWED_EXTENSIONS)}")
 
-    if video.filename == '':
-        raise HTTPException(status_code=400, detail="No file selected")
-
     job_id = str(uuid.uuid4())
-    filename = secure_filename(video.filename)
+    filename = secure_filename_local(video.filename)
     input_path = settings.UPLOAD_DIR / f"{job_id}_{filename}"
-    output_filename = f"processed_{job_id}"
+    output_filename = f"processed_{job_id}.webm"
     output_path = settings.OUTPUT_DIR / output_filename
 
     try:
@@ -99,12 +102,12 @@ async def upload_video(video: UploadFile = File(...)):
         detector = get_yolo_detector()
         classifier = get_tcn_classifier()
 
-        loop = asyncio.get_event_loop()
+        loop = asyncio.get_running_loop()
         stats, actual_output_path = await loop.run_in_executor(
             None,
             lambda: detector.detect_and_annotate_video(
                 str(input_path), str(output_path),
-                classifier, video_processor, job_id, manager
+                classifier, video_processor, job_id, manager, loop
             )
         )
 
@@ -140,14 +143,14 @@ async def upload_video(video: UploadFile = File(...)):
 
         try:
             if input_path.exists():
-                time.sleep(0.5)
+                await asyncio.sleep(0.5)
                 input_path.unlink(missing_ok=True)
         except Exception as cleanup_err:
             logger.warning(f"Failed to clean up input file: {cleanup_err}")
 
         try:
             if output_path.exists():
-                time.sleep(0.5)
+                await asyncio.sleep(0.5)
                 output_path.unlink(missing_ok=True)
         except Exception as cleanup_err:
             logger.warning(f"Failed to clean up output file: {cleanup_err}")
@@ -157,7 +160,9 @@ async def upload_video(video: UploadFile = File(...)):
 
 @router.get("/download/{filename}")
 async def download_video(filename: str):
-    file_path = settings.OUTPUT_DIR / filename
+    file_path = (settings.OUTPUT_DIR / filename).resolve()
+    if not str(file_path).startswith(str(settings.OUTPUT_DIR.resolve())):
+        raise HTTPException(status_code=400, detail="Invalid filename")
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="Video not found")
     return FileResponse(

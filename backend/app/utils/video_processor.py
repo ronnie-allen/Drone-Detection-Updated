@@ -69,6 +69,8 @@ class VideoProcessor:
 
     def process_video(self, input_path, output_path, all_detections, threat_classifications, threat_probs):
         cap = cv2.VideoCapture(str(input_path))
+        if not cap.isOpened():
+            raise RuntimeError(f"Failed to open video: {input_path}")
 
         fps = int(cap.get(cv2.CAP_PROP_FPS))
         width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -78,6 +80,9 @@ class VideoProcessor:
         fourcc = cv2.VideoWriter_fourcc(*'vp09')
         output_path = Path(str(output_path).rsplit('.', 1)[0] + '.webm')
         out = cv2.VideoWriter(str(output_path), fourcc, fps, (width, height))
+        if not out.isOpened():
+            cap.release()
+            raise RuntimeError("Failed to initialize video writer")
 
         stats = {
             'total_frames': total_frames,
@@ -91,46 +96,53 @@ class VideoProcessor:
         frame_idx = 0
         all_confidences = []
 
-        while cap.isOpened() and frame_idx < len(all_detections):
-            ret, frame = cap.read()
-            if not ret:
-                break
+        try:
+            while cap.isOpened() and frame_idx < len(all_detections):
+                ret, frame = cap.read()
+                if not ret:
+                    break
 
-            detections = all_detections[frame_idx]
-            threat_status = threat_classifications[frame_idx] if frame_idx < len(threat_classifications) else "Non-Threat"
-            threat_prob = threat_probs[frame_idx] if frame_idx < len(threat_probs) else 0.0
+                detections = all_detections[frame_idx]
+                threat_status = threat_classifications[frame_idx] if frame_idx < len(threat_classifications) else "Non-Threat"
+                threat_prob = threat_probs[frame_idx] if frame_idx < len(threat_probs) else 0.0
 
-            annotated = self.annotate_frame(frame, detections, threat_status, threat_prob)
-            out.write(annotated)
+                annotated = self.annotate_frame(frame, detections, threat_status, threat_prob)
+                out.write(annotated)
 
-            stats['total_detections'] += len(detections)
-            if threat_status == "Threat":
-                stats['threat_frames'] += 1
-            else:
-                stats['non_threat_frames'] += 1
+                stats['total_detections'] += len(detections)
+                if threat_status == "Threat":
+                    stats['threat_frames'] += 1
+                else:
+                    stats['non_threat_frames'] += 1
 
-            for det in detections:
-                all_confidences.append(det['confidence'])
+                for det in detections:
+                    all_confidences.append(det['confidence'])
 
-            frame_idx += 1
+                frame_idx += 1
+        finally:
+            cap.release()
+            out.release()
 
         if all_confidences:
             stats['avg_confidence'] = float(np.mean(all_confidences))
         if threat_probs:
             stats['avg_threat_prob'] = float(np.mean(threat_probs))
 
-        cap.release()
-        out.release()
-
         return stats
 
     def extract_thumbnail(self, video_path, output_path, frame_number=0):
         cap = cv2.VideoCapture(str(video_path))
-        cap.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
-        ret, frame = cap.read()
+        if not cap.isOpened():
+            raise RuntimeError(f"Failed to open video: {video_path}")
 
-        if ret:
+        try:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, frame_number)
+            ret, frame = cap.read()
+
+            if not ret:
+                raise RuntimeError(f"Failed to read frame {frame_number} from {video_path}")
+
             thumbnail = cv2.resize(frame, (320, 240))
             cv2.imwrite(str(output_path), thumbnail)
-
-        cap.release()
+        finally:
+            cap.release()
