@@ -15,7 +15,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
 COPY checkpoints/ ./checkpoints/
-COPY static/ ./static/
 
 EXPOSE 8000
 
