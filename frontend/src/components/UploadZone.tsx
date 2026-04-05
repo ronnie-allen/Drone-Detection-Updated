@@ -31,10 +31,6 @@ export function UploadZone({ onFileSelect, disabled }: UploadZoneProps) {
 
   const handleFile = useCallback((file: File) => {
     if (!validateFile(file)) return
-    if (e?.dataTransfer?.files.length > 1) {
-      setErrorMsg('Only one file at a time.')
-      return
-    }
     setSelectedFile(file)
     onFileSelect(file)
   }, [validateFile, onFileSelect])
