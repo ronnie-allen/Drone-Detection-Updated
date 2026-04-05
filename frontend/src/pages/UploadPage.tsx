@@ -16,7 +16,7 @@ const FEATURES = [
 export function UploadPage() {
   const navigate = useNavigate()
   const { setLastResult } = useAppContext()
-  const { state, error, result, jobId, uploadProgress, upload, reset } = useVideoUpload()
+  const { state, error, jobId, uploadProgress, upload, reset } = useVideoUpload()
   const { progress } = useWebSocket(state === 'uploading' ? jobId : null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
 
