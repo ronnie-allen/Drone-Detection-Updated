@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend/app/ ./app/
 COPY checkpoints/ ./checkpoints/
+RUN mkdir -p static/upload static/output
 
 EXPOSE 8000
 

@@ -4,7 +4,7 @@ python-multipart==0.0.9
 pydantic-settings==2.4.0
 slowapi==0.1.9
 websockets==13.0
-git+https://github.com/THU-MIG/yolov10.git@v1.0
+ultralytics
 torch==2.1.0
 torchvision==0.16.0
 opencv-python==4.8.1.78

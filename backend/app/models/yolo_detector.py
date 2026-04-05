@@ -1,6 +1,6 @@
 """
-YOLOv10 Detector Module
-Handles object detection for airborne threats using trained YOLOv10 model
+Ultralytics YOLO Detector Module
+Handles object detection for airborne threats using a trained YOLO model via the Ultralytics package.
 """
 import asyncio
 import torch
