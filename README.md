@@ -29,6 +29,7 @@ docker compose up --build
 ### Backend
 
 ```bash
+# Use Python 3.10 or 3.11 for local development
 cd backend
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
