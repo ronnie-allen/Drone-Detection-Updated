@@ -22,7 +22,7 @@ class YOLODetector:
         if not self.model_path.exists():
             raise FileNotFoundError(f"Model not found at {self.model_path}")
 
-        print(f"Loading YOLOv10 model from {self.model_path}...")
+        print(f"Loading Ultralytics YOLO model from {self.model_path}...")
         self.model = YOLO(str(self.model_path))
 
         if torch.cuda.is_available():

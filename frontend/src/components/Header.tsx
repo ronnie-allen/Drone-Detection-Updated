@@ -13,7 +13,7 @@ export function Header() {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-accent-primary to-accent-secondary bg-clip-text text-transparent">
             Airborne Threat Detection
           </h1>
-          <p className="text-sm text-gray-400">YOLOv10 + Temporal CNN Vision System</p>
+          <p className="text-sm text-gray-400">Ultralytics YOLO + Temporal CNN Vision System</p>
         </div>
       </div>
       {!isUploadPage && (

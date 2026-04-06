@@ -16,7 +16,7 @@ export default function App() {
                 <Header />
                 <UploadPage />
                 <footer className="text-center py-8 mt-12 border-t border-gray-700 text-gray-400 text-sm">
-                  YOLOv10 + Temporal Convolution-Based Vision System for Airborne Threat Detection
+                  Ultralytics YOLO + Temporal Convolution-Based Vision System for Airborne Threat Detection
                 </footer>
               </div>
             </div>

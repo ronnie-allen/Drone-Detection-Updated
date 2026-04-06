@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAppContext } from '../context/AppContext'
 
 const FEATURES = [
-  { icon: <Upload className="w-10 h-10 text-accent-primary" />, title: 'Real-Time Detection', desc: 'YOLOv10-powered object detection optimized for small airborne objects' },
+  { icon: <Upload className="w-10 h-10 text-accent-primary" />, title: 'Real-Time Detection', desc: 'Ultralytics YOLO-powered object detection optimized for small airborne objects' },
   { icon: <Brain className="w-10 h-10 text-accent-primary" />, title: 'Temporal Analysis', desc: 'TCN-based threat classification with motion consistency learning' },
   { icon: <Zap className="w-10 h-10 text-accent-primary" />, title: 'High Performance', desc: '25-30 FPS processing with minimal false positives' },
 ]

@@ -2,7 +2,7 @@ import { WSProgressMessage } from '../types'
 
 const STEPS = [
   { id: 'upload', label: 'Uploading' },
-  { id: 'detecting', label: 'YOLOv10 Detection' },
+  { id: 'detecting', label: 'Ultralytics YOLO Detection' },
   { id: 'classifying', label: 'TCN Classification' },
   { id: 'encoding', label: 'Generating Output' },
   { id: 'done', label: 'Complete' },

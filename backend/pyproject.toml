@@ -1,7 +1,7 @@
 [project]
 name = "drone-detection-backend"
 version = "2.0.0"
-description = "FastAPI backend for YOLOv10 Airborne Threat Detection"
+description = "FastAPI backend for Ultralytics YOLO Airborne Threat Detection"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.115.0",

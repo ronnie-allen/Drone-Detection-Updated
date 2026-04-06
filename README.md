@@ -1,12 +1,12 @@
-# YOLOv10 + TCN Airborne Threat Detection System
+# Ultralytics YOLO + TCN Airborne Threat Detection System
 
-Real-time vision system for detecting and classifying airborne threats using YOLOv10 and Temporal Convolutional Networks. Migrated from Flask to FastAPI with a React + TypeScript dashboard.
+Real-time vision system for detecting and classifying airborne threats using Ultralytics YOLO and Temporal Convolutional Networks. Migrated from Flask to FastAPI with a React + TypeScript dashboard.
 
 ## Architecture
 
 - **Backend**: FastAPI (Python) with WebSocket real-time progress
 - **Frontend**: React 18 + TypeScript + Tailwind CSS
-- **ML**: YOLOv10 object detection + TCN threat classification
+- **ML**: Ultralytics YOLO object detection + TCN threat classification
 - **Local dev**: Docker Compose
 
 ## Quick Start (Docker)
