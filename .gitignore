@@ -42,6 +42,14 @@ Thumbs.db
 checkpoints/
 weights/
 
+# Uploads / outputs
+uploads/
+static/uploads/
+static/output/
+output/
+outputs/
+results/
+
 # Docker
 docker-compose.override.yml
 
